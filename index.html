@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mermaid Live Editor</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; }
+
+    /* Auth & Dashboard */
+    .login-btn { background: #10b981 !important; color: #fff !important; }
+    .login-btn:hover { background: #059669 !important; }
+    .logout-btn { background: #ef4444; }
+    .logout-btn:hover { background: #dc2626; }
+    .user-info { color: #9ca3af; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+    .user-info strong { color: #fff; }
+
+    /* Modal */
+    .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; }
+    .modal.show { display: flex; }
+    .modal-content { background: #fff; padding: 30px; border-radius: 8px; max-width: 400px; width: 90%; }
+    .modal-content h2 { margin-bottom: 20px; font-size: 20px; }
+    .modal-content input { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+    .modal-content button { width: 100%; padding: 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    .modal-content .btn-login { background: #3b82f6; color: #fff; margin-bottom: 10px; }
+    .modal-content .btn-cancel { background: #e5e7eb; color: #333; }
+    .modal-content .error { color: #ef4444; font-size: 13px; margin-bottom: 10px; }
+
+    /* Dashboard */
+    .dashboard { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #f5f5f5; z-index: 1500; overflow: auto; }
+    .dashboard.show { display: block; }
+    .dash-header { background: #111; color: #fff; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .dash-header h1 { font-size: 18px; }
+    .dash-body { max-width: 1000px; margin: 0 auto; padding: 30px 20px; }
+    .dash-actions { display: flex; gap: 10px; margin-bottom: 20px; }
+    .dash-actions button { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+    .project-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; }
+    .project-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .project-card h3 { font-size: 16px; margin-bottom: 8px; }
+    .project-card p { color: #666; font-size: 12px; margin-bottom: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .project-card .meta { display: flex; justify-content: space-between; align-items: center; }
+    .project-card .meta span { font-size: 11px; color: #999; }
+    .project-card .actions { display: flex; gap: 6px; }
+    .project-card .actions button { padding: 4px 8px; font-size: 11px; border: none; border-radius: 3px; cursor: pointer; }
+    .project-card .actions .delete { background: #fee2e2; color: #dc2626; }
+    .project-card .actions .delete:hover { background: #fecaca; }
+
+    /* History Panel */
+    .history-panel { display: none; position: fixed; top: 0; right: 0; width: 350px; height: 100%; background: #fff; box-shadow: -2px 0 10px rgba(0,0,0,0.1); z-index: 1200; overflow: auto; }
+    .history-panel.show { display: block; }
+    .history-header { background: #1e1e1e; color: #fff; padding: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .history-header h3 { font-size: 14px; }
+    .history-close { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; }
+    .history-body { padding: 15px; }
+    .history-item { padding: 12px; border: 1px solid #e5e5e5; border-radius: 6px; margin-bottom: 10px; cursor: pointer; transition: background 0.1s; }
+    .history-item:hover { background: #f9fafb; }
+    .history-item.current { border-color: #3b82f6; background: #eff6ff; }
+    .history-item .time { font-size: 11px; color: #999; }
+    .history-item .branch { font-size: 10px; background: #e5e7eb; padding: 2px 6px; border-radius: 3px; margin-left: 6px; }
+    .history-item .preview { font-size: 12px; color: #666; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-item .actions { margin-top: 8px; display: flex; gap: 6px; }
+    .history-item .actions button { padding: 4px 8px; font-size: 10px; border: none; border-radius: 3px; cursor: pointer; }
+    .history-item .actions .revert { background: #3b82f6; color: #fff; }
+    .history-item .actions .branch-btn { background: #10b981; color: #fff; }
+
+    /* Editor Layout */
+    .btn-toggle { background: #6366f1; color: #fff; font-size: 11px; }
+    .btn-toggle:hover, .btn-toggle:active { background: #4f46e5; }
+    .btn-toggle.active { background: #4f46e5; }
+    .view-btns { display: flex; gap: 4px; }
+    .container { display: flex; flex-direction: row; height: calc(100vh - 100px); }
+    .editor, .preview { width: 50%; display: flex; flex-direction: column; }
+    .editor { background: #1e1e1e; flex: 1; min-height: 0; }
+    .preview { background: #fff; flex: 1; min-height: 0; }
+    .container.code-only .preview { display: none; }
+    .container.code-only .editor { width: 100%; }
+    .container.preview-only .editor { display: none; }
+    .container.preview-only .preview { width: 100%; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 15px; background: #111; align-items: center; }
+    .toolbar h1 { color: #fff; font-size: 16px; margin: 0; line-height: 32px; cursor: pointer; }
+    .toolbar h1:hover { color: #3b82f6; }
+    .toolbar-left { display: flex; align-items: center; gap: 12px; flex: 1; }
+    .toolbar button { padding: 8px 14px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; min-height: 36px; }
+    .btn-primary { background: #3b82f6; color: #fff; }
+    .btn-primary:hover, .btn-primary:active { background: #2563eb; }
+    .btn-secondary { background: #374151; color: #fff; }
+    .btn-secondary:hover, .btn-secondary:active { background: #4b5563; }
+    .btn-help { background: #10b981; color: #fff; }
+    .btn-help:hover { background: #059669; }
+    .btn-history { background: #8b5cf6; color: #fff; }
+    .btn-history:hover { background: #7c3aed; }
+    .project-name { background: #374151; color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 13px; border: none; max-width: 200px; }
+    .header { padding: 10px 15px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; display: flex; justify-content: space-between; align-items: center; }
+    .editor .header { background: #2d2d2d; color: #888; }
+    .preview .header { background: #f5f5f5; color: #666; }
+    .header button { padding: 4px 10px; font-size: 11px; background: #4b5563; color: #fff; border: none; border-radius: 3px; cursor: pointer; }
+    .header button:hover { background: #6b7280; }
+    .editor-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+    textarea { flex: 1; padding: 15px; background: #1e1e1e; color: #d4d4d4; border: none; resize: none; font-family: 'Monaco', 'Menlo', 'Consolas', monospace; font-size: 14px; line-height: 1.6; }
+    textarea:focus { outline: none; }
+    #preview { flex: 1; padding: 15px; overflow: auto; display: flex; justify-content: center; align-items: flex-start; }
+    #preview svg { max-width: 100%; height: auto; }
+    .error { color: #ef4444; padding: 15px; }
+    input[type="file"] { display: none; }
+    .save-status { font-size: 11px; color: #10b981; }
+    .save-status.saving { color: #f59e0b; }
+
+    /* Copy button feedback */
+    .copied { background: #10b981 !important; }
+
+    /* Cheat Sheet Overlay */
+    .overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; overflow: auto; }
+    .overlay.show { display: block; }
+    .overlay-content { background: #f5f5f5; max-width: 1200px; margin: 20px auto; border-radius: 8px; max-height: calc(100vh - 40px); overflow: auto; }
+    .overlay-header { background: #111; color: #fff; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+    .overlay-header h2 { font-size: 18px; }
+    .overlay-close { background: #ef4444; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    .overlay-close:hover { background: #dc2626; }
+    .overlay-nav { background: #1e1e1e; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 6px; position: sticky; top: 52px; z-index: 9; }
+    .overlay-nav a { color: #9ca3af; text-decoration: none; font-size: 11px; padding: 5px 10px; background: #374151; border-radius: 4px; }
+    .overlay-nav a:hover { background: #4b5563; color: #fff; }
+    .overlay-body { padding: 20px; }
+    .section { background: #fff; border-radius: 8px; margin-bottom: 20px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .section-header { background: #1e1e1e; color: #fff; padding: 12px 16px; font-size: 15px; font-weight: 600; }
+    .section-content { padding: 16px; }
+    .section-desc { color: #666; margin-bottom: 12px; font-size: 13px; }
+    .examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .example { border: 1px solid #e5e5e5; border-radius: 6px; overflow: hidden; }
+    .example-title { background: #f9fafb; padding: 8px 12px; font-weight: 600; font-size: 12px; border-bottom: 1px solid #e5e5e5; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .example-title button { padding: 4px 10px; font-size: 10px; background: #3b82f6; color: #fff; border: none; border-radius: 3px; cursor: pointer; }
+    .example-title button:hover { background: #2563eb; }
+    .example-title .copy-btn { background: #6b7280; }
+    .example-title .copy-btn:hover { background: #4b5563; }
+    .example-code { background: #1e1e1e; color: #d4d4d4; padding: 12px; font-family: 'Monaco', 'Menlo', monospace; font-size: 11px; white-space: pre-wrap; max-height: 150px; overflow: auto; }
+    .example-preview { padding: 12px; background: #fff; min-height: 80px; display: flex; justify-content: center; align-items: center; overflow: auto; }
+    .example-preview svg { max-width: 100%; height: auto; max-height: 200px; }
+    .syntax-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 15px; }
+    .syntax-table th { background: #f9fafb; text-align: left; padding: 8px; border-bottom: 2px solid #e5e5e5; }
+    .syntax-table td { padding: 8px; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+    .syntax-table code { background: #f3f4f6; padding: 2px 5px; border-radius: 3px; font-size: 11px; }
+
+    /* Desktop */
+    @media (min-width: 768px) {
+      .toolbar { flex-wrap: nowrap; padding: 10px 20px; }
+      .container { height: calc(100vh - 52px); }
+      .header { padding: 10px 20px; }
+      textarea { padding: 20px; }
+      #preview { padding: 20px; }
+    }
+
+    /* Mobile */
+    @media (max-width: 767px) {
+      .container { height: calc(100vh - 100px); }
+      .toolbar-left { flex-wrap: wrap; }
+      .project-name { max-width: 120px; }
+      .history-panel { width: 100%; }
+    }
+
+    /* Small phones */
+    @media (max-width: 480px) {
+      .toolbar button { padding: 8px 8px; font-size: 11px; }
+      .examples { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Login Modal -->
+  <div class="modal" id="loginModal">
+    <div class="modal-content">
+      <h2>Login</h2>
+      <div class="error" id="loginError" style="display:none;"></div>
+      <input type="text" id="usernameInput" placeholder="Username" autocomplete="username">
+      <input type="password" id="passwordInput" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+      <button class="btn-login" onclick="doLogin()">Login</button>
+      <button class="btn-cancel" onclick="closeLogin()">Cancel (Continue as Guest)</button>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="dashboard" id="dashboard">
+    <div class="dash-header">
+      <h1>My Projects</h1>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <span class="user-info">Logged in as <strong id="dashUsername"></strong></span>
+        <button class="btn-secondary" onclick="closeDashboard()">Back to Editor</button>
+        <button class="logout-btn btn-secondary" onclick="doLogout()">Logout</button>
+      </div>
+    </div>
+    <div class="dash-body">
+      <div class="dash-actions">
+        <button class="btn-primary" onclick="createProject()">+ New Project</button>
+      </div>
+      <div class="project-grid" id="projectGrid"></div>
+    </div>
+  </div>
+
+  <!-- History Panel -->
+  <div class="history-panel" id="historyPanel">
+    <div class="history-header">
+      <h3>Version History</h3>
+      <button class="history-close" onclick="toggleHistory()">&times;</button>
+    </div>
+    <div class="history-body" id="historyBody"></div>
+  </div>
+
+  <!-- Main Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <h1 onclick="openDashboard()">Mermaid</h1>
+      <input type="text" class="project-name" id="projectName" placeholder="Scratch" readonly>
+      <span class="save-status" id="saveStatus"></span>
+    </div>
+    <div class="view-btns">
+      <button class="btn-toggle active" onclick="setView('both')" id="viewBoth">Both</button>
+      <button class="btn-toggle" onclick="setView('code')" id="viewCode">Code</button>
+      <button class="btn-toggle" onclick="setView('preview')" id="viewPreview">Preview</button>
+    </div>
+    <button class="btn-history" onclick="toggleHistory()" id="historyBtn" style="display:none;">History</button>
+    <button class="btn-help" onclick="toggleCheatSheet()">Help</button>
+    <button class="btn-secondary" onclick="newDiagram()">New</button>
+    <button class="btn-secondary" onclick="document.getElementById('fileInput').click()">Import</button>
+    <button class="btn-secondary" onclick="exportCode()">Export</button>
+    <button class="btn-primary" onclick="exportSVG()">SVG</button>
+    <button class="btn-primary" onclick="exportPNG()">PNG</button>
+    <input type="file" id="fileInput" accept=".mmd,.txt,.md" onchange="importFile(event)">
+    <div id="authArea"></div>
+  </div>
+
+  <!-- Editor Container -->
+  <div class="container">
+    <div class="editor">
+      <div class="header">
+        <span>Code</span>
+        <button onclick="copyCode(this)">Copy</button>
+      </div>
+      <div class="editor-wrap">
+        <textarea id="code" spellcheck="false">graph TD
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+    D --> B</textarea>
+      </div>
+    </div>
+    <div class="preview">
+      <div class="header"><span>Preview</span></div>
+      <div id="preview"></div>
+    </div>
+  </div>
+
+  <!-- Cheat Sheet Overlay (abbreviated for brevity - same as before) -->
+  <div class="overlay" id="cheatsheet">
+    <div class="overlay-content">
+      <div class="overlay-header">
+        <h2>Mermaid Cheat Sheet</h2>
+        <button class="overlay-close" onclick="toggleCheatSheet()">Close</button>
+      </div>
+      <div class="overlay-nav">
+        <a href="#flowchart">Flowchart</a>
+        <a href="#sequence">Sequence</a>
+        <a href="#class">Class</a>
+        <a href="#state">State</a>
+        <a href="#er">ER</a>
+        <a href="#journey">Journey</a>
+        <a href="#gantt">Gantt</a>
+        <a href="#pie">Pie</a>
+        <a href="#git">Git</a>
+        <a href="#mindmap">Mindmap</a>
+        <a href="#timeline">Timeline</a>
+      </div>
+      <div class="overlay-body">
+        <div class="section" id="flowchart">
+          <div class="section-header">Flowchart</div>
+          <div class="section-content">
+            <p class="section-desc">Direction: TB/TD (top-bottom), BT, LR, RL. Shapes: [rect], (rounded), {diamond}, ((circle)), [(db)]</p>
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Basic Flow</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">graph TD
+    A[Start] --> B{Decision}
+    B -->|Yes| C[OK]
+    B -->|No| D[Cancel]
+    C --> E[End]
+    D --> E</div>
+                <div class="example-preview"><pre class="mermaid">graph TD
+    A[Start] --> B{Decision}
+    B -->|Yes| C[OK]
+    B -->|No| D[Cancel]
+    C --> E[End]
+    D --> E</pre></div>
+              </div>
+              <div class="example">
+                <div class="example-title"><span>Subgraphs</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">graph TB
+    subgraph Frontend
+        A[React] --> B[Redux]
+    end
+    subgraph Backend
+        C[Node] --> D[DB]
+    end
+    B --> C</div>
+                <div class="example-preview"><pre class="mermaid">graph TB
+    subgraph Frontend
+        A[React] --> B[Redux]
+    end
+    subgraph Backend
+        C[Node] --> D[DB]
+    end
+    B --> C</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="sequence">
+          <div class="section-header">Sequence Diagram</div>
+          <div class="section-content">
+            <p class="section-desc">Arrows: ->> solid, -->> dotted. Activation: +/-. Alt/loop/par for conditionals.</p>
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Sequence</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">sequenceDiagram
+    Alice->>+Bob: Request
+    Bob-->>-Alice: Response
+    Note over Alice,Bob: Done!</div>
+                <div class="example-preview"><pre class="mermaid">sequenceDiagram
+    Alice->>+Bob: Request
+    Bob-->>-Alice: Response
+    Note over Alice,Bob: Done!</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="class">
+          <div class="section-header">Class Diagram</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Classes</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">classDiagram
+    class Animal {
+        +String name
+        +makeSound()
+    }
+    Animal <|-- Dog</div>
+                <div class="example-preview"><pre class="mermaid">classDiagram
+    class Animal {
+        +String name
+        +makeSound()
+    }
+    Animal <|-- Dog</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="state">
+          <div class="section-header">State Diagram</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>States</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">stateDiagram-v2
+    [*] --> Idle
+    Idle --> Running: Start
+    Running --> [*]: Done</div>
+                <div class="example-preview"><pre class="mermaid">stateDiagram-v2
+    [*] --> Idle
+    Idle --> Running: Start
+    Running --> [*]: Done</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="er">
+          <div class="section-header">ER Diagram</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>ER</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE : contains</div>
+                <div class="example-preview"><pre class="mermaid">erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE : contains</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="journey">
+          <div class="section-header">User Journey</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Journey</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">journey
+    title User Flow
+    section Login
+      Visit: 5: User
+      Login: 3: User</div>
+                <div class="example-preview"><pre class="mermaid">journey
+    title User Flow
+    section Login
+      Visit: 5: User
+      Login: 3: User</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="gantt">
+          <div class="section-header">Gantt Chart</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Gantt</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">gantt
+    title Project
+    dateFormat YYYY-MM-DD
+    section Dev
+    Task1 :a1, 2024-01-01, 7d
+    Task2 :after a1, 5d</div>
+                <div class="example-preview"><pre class="mermaid">gantt
+    title Project
+    dateFormat YYYY-MM-DD
+    section Dev
+    Task1 :a1, 2024-01-01, 7d
+    Task2 :after a1, 5d</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="pie">
+          <div class="section-header">Pie Chart</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Pie</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">pie showData
+    title Share
+    "A" : 60
+    "B" : 30
+    "C" : 10</div>
+                <div class="example-preview"><pre class="mermaid">pie showData
+    title Share
+    "A" : 60
+    "B" : 30
+    "C" : 10</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="git">
+          <div class="section-header">Git Graph</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Git</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">gitGraph
+    commit
+    branch dev
+    commit
+    checkout main
+    merge dev</div>
+                <div class="example-preview"><pre class="mermaid">gitGraph
+    commit
+    branch dev
+    commit
+    checkout main
+    merge dev</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="mindmap">
+          <div class="section-header">Mindmap</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Mindmap</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">mindmap
+  root((Topic))
+    A
+      A1
+      A2
+    B
+      B1</div>
+                <div class="example-preview"><pre class="mermaid">mindmap
+  root((Topic))
+    A
+      A1
+      A2
+    B
+      B1</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="timeline">
+          <div class="section-header">Timeline</div>
+          <div class="section-content">
+            <div class="examples">
+              <div class="example">
+                <div class="example-title"><span>Timeline</span><div><button class="copy-btn" onclick="copyExample(this)">Copy</button><button onclick="useExample(this)">Use</button></div></div>
+                <div class="example-code">timeline
+    title History
+    2020 : Event A
+    2021 : Event B
+    2022 : Event C</div>
+                <div class="example-preview"><pre class="mermaid">timeline
+    title History
+    2020 : Event A
+    2021 : Event B
+    2022 : Event C</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============ CONFIG ============
+    const API_BASE = '/api';
+
+    // ============ STATE ============
+    let authToken = localStorage.getItem('mermaid_token');
+    let currentUser = null;
+    let currentProject = null;
+    let currentVersions = [];
+    let currentVersionIdx = -1;
+    let saveTimeout = null;
+
+    // ============ INIT ============
+    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+    const textarea = document.getElementById('code');
+    const previewEl = document.getElementById('preview');
+
+    async function init() {
+      // Check if logged in
+      if (authToken) {
+        try {
+          const res = await api('GET', '/me');
+          currentUser = res;
+          updateAuthUI();
+          // Load last project
+          const lastProjectId = localStorage.getItem('mermaid_last_project');
+          if (lastProjectId) {
+            await loadProject(lastProjectId);
+          }
+        } catch (e) {
+          // Token invalid
+          authToken = null;
+          localStorage.removeItem('mermaid_token');
+        }
+      }
+
+      if (!currentUser) {
+        loadScratch();
+      }
+
+      updateAuthUI();
+      render();
+    }
+
+    function loadScratch() {
+      currentProject = null;
+      currentVersions = [];
+      currentVersionIdx = -1;
+      const scratch = localStorage.getItem('mermaid_scratch') || `graph TD
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+    D --> B`;
+      textarea.value = scratch;
+      document.getElementById('projectName').value = 'Scratch';
+      document.getElementById('historyBtn').style.display = 'none';
+    }
+
+    function updateAuthUI() {
+      const authArea = document.getElementById('authArea');
+      if (currentUser) {
+        authArea.innerHTML = `
+          <div class="user-info">
+            <strong>${escapeHtml(currentUser.username)}</strong>
+            <button class="btn-secondary logout-btn" onclick="doLogout()">Logout</button>
+          </div>`;
+        document.getElementById('historyBtn').style.display = currentProject ? 'block' : 'none';
+        document.getElementById('dashUsername').textContent = currentUser.username;
+      } else {
+        authArea.innerHTML = `<button class="btn-secondary login-btn" onclick="showLogin()">Login</button>`;
+        document.getElementById('historyBtn').style.display = 'none';
+      }
+    }
+
+    // ============ API HELPER ============
+    async function api(method, path, body = null) {
+      const opts = {
+        method,
+        headers: { 'Content-Type': 'application/json' }
+      };
+      if (authToken) {
+        opts.headers['Authorization'] = `Bearer ${authToken}`;
+      }
+      if (body) {
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(API_BASE + path, opts);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'API error');
+      }
+      return data;
+    }
+
+    // ============ AUTH ============
+    function showLogin() {
+      document.getElementById('loginModal').classList.add('show');
+      document.getElementById('usernameInput').focus();
+    }
+
+    function closeLogin() {
+      document.getElementById('loginModal').classList.remove('show');
+      document.getElementById('usernameInput').value = '';
+      document.getElementById('passwordInput').value = '';
+      document.getElementById('loginError').style.display = 'none';
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('usernameInput').value;
+      const password = document.getElementById('passwordInput').value;
+
+      try {
+        const res = await api('POST', '/login', { username, password });
+        authToken = res.token;
+        localStorage.setItem('mermaid_token', authToken);
+        currentUser = { id: res.userId, username: res.username };
+        closeLogin();
+        updateAuthUI();
+      } catch (e) {
+        document.getElementById('loginError').textContent = e.message;
+        document.getElementById('loginError').style.display = 'block';
+      }
+    }
+
+    async function doLogout() {
+      try {
+        await api('POST', '/logout');
+      } catch (e) { /* ignore */ }
+      authToken = null;
+      currentUser = null;
+      localStorage.removeItem('mermaid_token');
+      localStorage.removeItem('mermaid_last_project');
+      currentProject = null;
+      loadScratch();
+      updateAuthUI();
+      document.getElementById('dashboard').classList.remove('show');
+      document.getElementById('historyPanel').classList.remove('show');
+    }
+
+    // ============ PROJECTS ============
+    async function openDashboard() {
+      if (!currentUser) {
+        showLogin();
+        return;
+      }
+      await renderProjectGrid();
+      document.getElementById('dashboard').classList.add('show');
+    }
+
+    function closeDashboard() {
+      document.getElementById('dashboard').classList.remove('show');
+    }
+
+    async function renderProjectGrid() {
+      const grid = document.getElementById('projectGrid');
+      grid.innerHTML = '<p style="color:#666;">Loading...</p>';
+
+      try {
+        const projects = await api('GET', '/projects');
+
+        if (projects.length === 0) {
+          grid.innerHTML = '<p style="color:#666;grid-column:1/-1;">No projects yet. Create one to get started!</p>';
+          return;
+        }
+
+        grid.innerHTML = projects.map(p => {
+          const date = new Date(p.updated_at + 'Z').toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+          const preview = p.latest_code?.substring(0, 50) || '';
+          return `
+            <div class="project-card" onclick="loadProject(${p.id})">
+              <h3>${escapeHtml(p.name)}</h3>
+              <p>${escapeHtml(preview)}...</p>
+              <div class="meta">
+                <span>${date} &bull; ${p.version_count} version${p.version_count > 1 ? 's' : ''}</span>
+                <div class="actions">
+                  <button class="delete" onclick="event.stopPropagation();deleteProject(${p.id})">Delete</button>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      } catch (e) {
+        grid.innerHTML = '<p style="color:#ef4444;">Error loading projects</p>';
+      }
+    }
+
+    async function createProject() {
+      const name = prompt('Project name:');
+      if (!name) return;
+
+      try {
+        const project = await api('POST', '/projects', { name, code: textarea.value });
+        await loadProject(project.id);
+        closeDashboard();
+      } catch (e) {
+        alert('Error creating project: ' + e.message);
+      }
+    }
+
+    async function loadProject(id) {
+      try {
+        const project = await api('GET', `/projects/${id}`);
+        currentProject = project;
+        currentVersions = project.versions || [];
+        currentVersionIdx = currentVersions.length - 1;
+
+        localStorage.setItem('mermaid_last_project', id);
+
+        if (currentVersions.length > 0) {
+          textarea.value = currentVersions[currentVersionIdx].code;
+        }
+
+        document.getElementById('projectName').value = project.name;
+        document.getElementById('historyBtn').style.display = 'block';
+        render();
+        closeDashboard();
+      } catch (e) {
+        loadScratch();
+      }
+    }
+
+    async function deleteProject(id) {
+      if (!confirm('Delete this project?')) return;
+
+      try {
+        await api('DELETE', `/projects/${id}`);
+        if (currentProject?.id === id) {
+          currentProject = null;
+          loadScratch();
+        }
+        await renderProjectGrid();
+      } catch (e) {
+        alert('Error deleting project: ' + e.message);
+      }
+    }
+
+    // ============ VERSIONING ============
+    async function saveVersion() {
+      if (!currentUser || !currentProject) {
+        localStorage.setItem('mermaid_scratch', textarea.value);
+        showSaveStatus('Saved locally');
+        return;
+      }
+
+      try {
+        const branch = currentVersionIdx >= 0 ? currentVersions[currentVersionIdx]?.branch : 'main';
+        const parentId = currentVersionIdx >= 0 ? currentVersions[currentVersionIdx]?.id : null;
+
+        const res = await api('POST', `/projects/${currentProject.id}/versions`, {
+          code: textarea.value,
+          branch: branch || 'main',
+          parentId
+        });
+
+        if (!res.skipped) {
+          currentVersions.push(res);
+          currentVersionIdx = currentVersions.length - 1;
+        }
+        showSaveStatus('Saved');
+      } catch (e) {
+        showSaveStatus('Error saving');
+      }
+    }
+
+    function showSaveStatus(text) {
+      const status = document.getElementById('saveStatus');
+      status.textContent = text;
+      status.classList.toggle('saving', text === 'Saving...');
+      if (text === 'Saved' || text === 'Saved locally') {
+        setTimeout(() => { status.textContent = ''; }, 2000);
+      }
+    }
+
+    function toggleHistory() {
+      if (!currentUser || !currentProject) return;
+      const panel = document.getElementById('historyPanel');
+      panel.classList.toggle('show');
+      if (panel.classList.contains('show')) {
+        renderHistory();
+      }
+    }
+
+    function renderHistory() {
+      const body = document.getElementById('historyBody');
+
+      // Group by branch
+      const branches = {};
+      currentVersions.forEach((v, idx) => {
+        const b = v.branch || 'main';
+        if (!branches[b]) branches[b] = [];
+        branches[b].push({ ...v, idx });
+      });
+
+      let html = '';
+      Object.entries(branches).forEach(([branch, vers]) => {
+        html += `<div style="margin-bottom:15px;"><strong style="font-size:12px;color:#666;">${escapeHtml(branch)}</strong></div>`;
+        vers.slice().reverse().forEach(v => {
+          const date = new Date(v.created_at + 'Z');
+          const timeStr = date.toLocaleString('en-US', { timeZone: 'America/New_York' });
+          const preview = v.code.substring(0, 40).replace(/\n/g, ' ');
+          const isCurrent = v.idx === currentVersionIdx;
+
+          html += `
+            <div class="history-item ${isCurrent ? 'current' : ''}" onclick="previewVersion(${v.idx})">
+              <div class="time">${timeStr}</div>
+              <div class="preview">${escapeHtml(preview)}...</div>
+              <div class="actions">
+                ${!isCurrent ? `<button class="revert" onclick="event.stopPropagation();revertToVersion(${v.idx})">Revert</button>` : ''}
+                <button class="branch-btn" onclick="event.stopPropagation();branchFrom(${v.id})">Branch</button>
+              </div>
+            </div>`;
+        });
+      });
+
+      body.innerHTML = html;
+    }
+
+    function previewVersion(idx) {
+      if (idx >= 0 && idx < currentVersions.length) {
+        textarea.value = currentVersions[idx].code;
+        currentVersionIdx = idx;
+        render();
+        renderHistory();
+      }
+    }
+
+    async function revertToVersion(idx) {
+      if (!confirm('Revert to this version?')) return;
+      previewVersion(idx);
+      await saveVersion();
+    }
+
+    async function branchFrom(versionId) {
+      const name = prompt('Branch name:', 'branch-' + Date.now());
+      if (!name) return;
+
+      try {
+        const newVersion = await api('POST', `/versions/${versionId}/branch`, { branchName: name });
+        currentVersions.push(newVersion);
+        currentVersionIdx = currentVersions.length - 1;
+        textarea.value = newVersion.code;
+        render();
+        renderHistory();
+      } catch (e) {
+        alert('Error creating branch: ' + e.message);
+      }
+    }
+
+    // ============ RENDERING ============
+    async function render() {
+      try {
+        const { svg } = await mermaid.render('m' + Date.now(), textarea.value);
+        previewEl.innerHTML = svg;
+      } catch (e) {
+        previewEl.innerHTML = '<div class="error">' + e.message + '</div>';
+      }
+    }
+
+    textarea.oninput = () => {
+      clearTimeout(saveTimeout);
+      showSaveStatus('Editing...');
+      saveTimeout = setTimeout(() => {
+        saveVersion();
+        render();
+      }, 5000);
+      // Always render immediately for preview
+      render();
+    };
+
+    // ============ FILE OPERATIONS ============
+    function newDiagram() {
+      if (confirm('Clear current diagram?')) {
+        textarea.value = 'graph TD\n    A[Start] --> B[End]';
+        render();
+        if (!currentProject) {
+          localStorage.setItem('mermaid_scratch', textarea.value);
+        }
+      }
+    }
+
+    function importFile(e) {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          textarea.value = ev.target.result;
+          render();
+          if (currentUser && currentProject) {
+            saveVersion();
+          } else {
+            localStorage.setItem('mermaid_scratch', textarea.value);
+          }
+        };
+        reader.readAsText(file);
+      }
+      e.target.value = '';
+    }
+
+    function exportCode() {
+      const blob = new Blob([textarea.value], { type: 'text/plain' });
+      const name = currentProject?.name || 'diagram';
+      download(blob, name + '.mmd');
+    }
+
+    function exportSVG() {
+      const svg = previewEl.querySelector('svg');
+      if (svg) {
+        const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+        const name = currentProject?.name || 'diagram';
+        download(blob, name + '.svg');
+      }
+    }
+
+    async function exportPNG() {
+      const svg = previewEl.querySelector('svg');
+      if (!svg) return;
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const svgData = new XMLSerializer().serializeToString(svg);
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width * 2;
+        canvas.height = img.height * 2;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(blob => {
+          const name = currentProject?.name || 'diagram';
+          download(blob, name + '.png');
+        }, 'image/png');
+      };
+      img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+    }
+
+    function download(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ============ VIEW CONTROLS ============
+    function setView(mode) {
+      const container = document.querySelector('.container');
+      container.classList.remove('code-only', 'preview-only');
+      document.querySelectorAll('.view-btns .btn-toggle').forEach(b => b.classList.remove('active'));
+      if (mode === 'code') {
+        container.classList.add('code-only');
+        document.getElementById('viewCode').classList.add('active');
+      } else if (mode === 'preview') {
+        container.classList.add('preview-only');
+        document.getElementById('viewPreview').classList.add('active');
+      } else {
+        document.getElementById('viewBoth').classList.add('active');
+      }
+    }
+
+    function copyCode(btn) {
+      navigator.clipboard.writeText(textarea.value);
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+    }
+
+    function copyExample(btn) {
+      const code = btn.closest('.example').querySelector('.example-code').textContent;
+      navigator.clipboard.writeText(code);
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+    }
+
+    // ============ CHEAT SHEET ============
+    function toggleCheatSheet() {
+      const overlay = document.getElementById('cheatsheet');
+      overlay.classList.toggle('show');
+      if (overlay.classList.contains('show')) {
+        overlay.querySelectorAll('.mermaid').forEach(async (el, i) => {
+          if (!el.dataset.rendered) {
+            try {
+              const { svg } = await mermaid.render('cs' + Date.now() + i, el.textContent);
+              el.innerHTML = svg;
+              el.dataset.rendered = 'true';
+            } catch (e) {
+              el.innerHTML = '<span style="color:red;font-size:11px;">Error</span>';
+            }
+          }
+        });
+      }
+    }
+
+    function useExample(btn) {
+      const code = btn.closest('.example').querySelector('.example-code').textContent;
+      textarea.value = code;
+      render();
+      toggleCheatSheet();
+      if (currentUser && currentProject) {
+        saveVersion();
+      } else {
+        localStorage.setItem('mermaid_scratch', textarea.value);
+      }
+    }
+
+    // ============ UTILITIES ============
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Close overlays on escape
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.getElementById('cheatsheet').classList.remove('show');
+        document.getElementById('loginModal').classList.remove('show');
+        document.getElementById('dashboard').classList.remove('show');
+        document.getElementById('historyPanel').classList.remove('show');
+      }
+    });
+
+    // Close overlay on background click
+    document.getElementById('cheatsheet').addEventListener('click', (e) => {
+      if (e.target.id === 'cheatsheet') toggleCheatSheet();
+    });
+
+    document.getElementById('loginModal').addEventListener('click', (e) => {
+      if (e.target.id === 'loginModal') closeLogin();
+    });
+
+    // Init on load
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+services:
+  mermaid-api:
+    build: .
+    container_name: mermaid-api
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+    networks:
+      - internal
+
+networks:
+  internal:
+    name: internal
+    external: true
